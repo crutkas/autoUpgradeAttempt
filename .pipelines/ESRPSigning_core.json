@@ -138,9 +138,6 @@
             "WinUI3Apps\\PowerToys.Settings.UI.Controls.dll",
 
             "WinUI3Apps\\PowerToys.EnvironmentVariablesModuleInterface.dll",
-            "WinUI3Apps\\PowerToys.EnvironmentVariablesUILib.dll",
-            "WinUI3Apps\\PowerToys.EnvironmentVariables.dll",
-            "WinUI3Apps\\PowerToys.EnvironmentVariables.exe",
 
             "WinUI3Apps\\PowerToys.ImageResizer.exe",
             "WinUI3Apps\\PowerToys.ImageResizer.dll",

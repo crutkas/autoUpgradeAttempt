@@ -9,11 +9,10 @@
 #include <common/utils/EventWaiter.h>
 #include <common/utils/gpo.h>
 #include <common/utils/logger_helper.h>
+#include <common/utils/module_msix_launch.h>
 #include <common/utils/resources.h>
 #include <common/utils/winapi_error.h>
 #include <interface/powertoy_module_interface.h>
-
-#include <shellapi.h>
 
 extern "C" IMAGE_DOS_HEADER __ImageBase;
 
@@ -41,6 +40,10 @@ namespace
 {
     // Name of the powertoy module.
     inline const std::wstring ModuleKey = L"EnvironmentVariables";
+
+    // The app ships as its own MSIX package (doc/devdocs/modules/msix-packaging.md).
+    inline const std::wstring ExecutionAlias = L"PowerToys.EnvironmentVariables.exe";
+    inline const std::wstring PackageAumid = L"Microsoft.PowerToys.EnvironmentVariables_8wekyb3d8bbwe!App";
 }
 
 class EnvironmentVariablesModuleInterface : public PowertoyModuleIface
@@ -89,32 +92,7 @@ private:
     void launch_process(bool runas)
     {
         Logger::trace("EnvironmentVariablesModuleInterface::launch_process()");
-        unsigned long powertoys_pid = GetCurrentProcessId();
-
-        std::wstring executable_args = L"";
-        executable_args.append(std::to_wstring(powertoys_pid));
-
-        SHELLEXECUTEINFOW sei{ sizeof(sei) };
-        sei.fMask = { SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI };
-        sei.lpFile = L"WinUI3Apps\\PowerToys.EnvironmentVariables.exe";
-        sei.nShow = SW_SHOWNORMAL;
-        sei.lpParameters = executable_args.data();
-
-        if (runas)
-        {
-            sei.lpVerb = L"runas";
-        }
-
-        if (ShellExecuteExW(&sei))
-        {
-            Logger::trace("Successfully started the Environment Variables process");
-        }
-        else
-        {
-            Logger::error(L"Environment Variables failed to start. {}", get_last_error_or_default(GetLastError()));
-        }
-
-        m_hProcess = sei.hProcess;
+        m_hProcess = module_msix::launch(ExecutionAlias, PackageAumid, std::to_wstring(GetCurrentProcessId()), runas);
     }
 
 public:
