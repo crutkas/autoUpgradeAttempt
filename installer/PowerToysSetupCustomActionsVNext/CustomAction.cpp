@@ -1400,6 +1400,238 @@ UINT __stdcall UnRegisterCmdPalPackageCA(MSIHANDLE hInstall)
     return WcaFinalize(er);
 }
 
+// Module MSIX packages: each module that ships as its own MSIX is installed to
+// INSTALLFOLDER\ModuleMsix\<Module>\<Module>.msix (see ModuleMsix.wxs).
+namespace
+{
+    struct ModuleMsixActionData
+    {
+        std::wstring installFolder;
+        bool perMachine = false;
+    };
+
+    // CustomActionData: "[INSTALLFOLDER];[InstallScope]"
+    HRESULT ReadModuleMsixActionData(ModuleMsixActionData& out)
+    {
+        LPWSTR customActionData = nullptr;
+        HRESULT hr = WcaGetProperty(L"CustomActionData", &customActionData);
+        if (SUCCEEDED(hr) && customActionData)
+        {
+            std::wstring data = customActionData;
+            const auto delimiterPos = data.find(L';');
+            out.installFolder = data.substr(0, delimiterPos);
+            out.perMachine = delimiterPos != std::wstring::npos && data.substr(delimiterPos + 1) == L"perMachine";
+        }
+
+        ReleaseStr(customActionData);
+        return hr;
+    }
+
+    std::vector<std::wstring> FindModuleMsixPackages(const std::wstring& installFolder)
+    {
+        std::vector<std::wstring> packages;
+        const std::filesystem::path root = std::filesystem::path{ installFolder } / L"ModuleMsix";
+
+        std::error_code ec;
+        if (!std::filesystem::is_directory(root, ec))
+        {
+            Logger::info(L"No module MSIX folder at {}", root.wstring());
+            return packages;
+        }
+
+        for (const auto& entry : std::filesystem::directory_iterator(root, ec))
+        {
+            if (!entry.is_directory(ec))
+            {
+                continue;
+            }
+
+            auto msix = package::FindMsixFile(entry.path().wstring() + L"\\", false);
+            if (!msix.empty())
+            {
+                packages.push_back(msix[0]);
+            }
+        }
+
+        return packages;
+    }
+
+    std::wstring GetPackageFamilyNameFromMsix(const std::wstring& msixPath)
+    {
+        using Microsoft::WRL::ComPtr;
+
+        // The MSI host may already own an apartment; RPC_E_CHANGED_MODE still lets us use COM.
+        const HRESULT initHr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        std::wstring familyName;
+
+        {
+            ComPtr<IAppxFactory> factory;
+            ComPtr<IStream> stream;
+            ComPtr<IAppxPackageReader> reader;
+            ComPtr<IAppxManifestReader> manifest;
+            ComPtr<IAppxManifestPackageId> packageId;
+            LPWSTR name = nullptr;
+
+            if (SUCCEEDED(CoCreateInstance(__uuidof(AppxFactory), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))) &&
+                SUCCEEDED(SHCreateStreamOnFileEx(msixPath.c_str(), STGM_READ | STGM_SHARE_DENY_WRITE, FILE_ATTRIBUTE_NORMAL, FALSE, nullptr, &stream)) &&
+                SUCCEEDED(factory->CreatePackageReader(stream.Get(), &reader)) &&
+                SUCCEEDED(reader->GetManifest(&manifest)) &&
+                SUCCEEDED(manifest->GetPackageId(&packageId)) &&
+                SUCCEEDED(packageId->GetPackageFamilyName(&name)))
+            {
+                familyName = name;
+                CoTaskMemFree(name);
+            }
+        }
+
+        if (SUCCEEDED(initHr))
+        {
+            CoUninitialize();
+        }
+
+        return familyName;
+    }
+}
+
+UINT __stdcall InstallModuleMsixPackagesCA(MSIHANDLE hInstall)
+{
+    using namespace winrt::Windows::Foundation;
+    using namespace winrt::Windows::Management::Deployment;
+
+    HRESULT hr = S_OK;
+    UINT er = ERROR_SUCCESS;
+    ModuleMsixActionData actionData;
+
+    hr = WcaInitialize(hInstall, "InstallModuleMsixPackagesCA");
+    ExitOnFailure(hr, "Failed to initialize");
+
+    hr = ReadModuleMsixActionData(actionData);
+    ExitOnFailure(hr, "Failed to get CustomActionData property");
+
+    for (const auto& msixPath : FindModuleMsixPackages(actionData.installFolder))
+    {
+        try
+        {
+            Logger::info(L"Installing module MSIX {} - perMachine: {}", msixPath, actionData.perMachine);
+
+            PackageManager packageManager;
+            const auto options = DeploymentOptions::ForceApplicationShutdown |
+                                 DeploymentOptions::ForceTargetApplicationShutdown |
+                                 DeploymentOptions::ForceUpdateFromAnyVersion;
+
+            auto result = packageManager.AddPackageAsync(Uri{ msixPath }, nullptr, options).get();
+            if (!result.IsRegistered())
+            {
+                Logger::error(L"Module MSIX registration failed: 0x{:08X} - {}", static_cast<uint32_t>(result.ExtendedErrorCode()), result.ErrorText());
+                er = ERROR_INSTALL_FAILURE;
+                continue;
+            }
+
+            if (actionData.perMachine)
+            {
+                const auto familyName = GetPackageFamilyNameFromMsix(msixPath);
+                if (familyName.empty())
+                {
+                    Logger::error(L"Could not read the package family name of {}", msixPath);
+                    er = ERROR_INSTALL_FAILURE;
+                    continue;
+                }
+
+                auto provisionResult = packageManager.ProvisionPackageForAllUsersAsync(familyName).get();
+                const auto provisionError = static_cast<uint32_t>(provisionResult.ExtendedErrorCode());
+                if (provisionError != 0)
+                {
+                    Logger::error(L"Module MSIX provisioning failed: 0x{:08X} - {}", provisionError, provisionResult.ErrorText());
+                    er = ERROR_INSTALL_FAILURE;
+                }
+            }
+        }
+        catch (const winrt::hresult_error& ex)
+        {
+            Logger::error(L"Module MSIX install exception for {}: 0x{:08X} - {}", msixPath, static_cast<uint32_t>(ex.code()), ex.message());
+            er = ERROR_INSTALL_FAILURE;
+        }
+        catch (const std::exception& ex)
+        {
+            Logger::error("Module MSIX install exception: " + std::string(ex.what()));
+            er = ERROR_INSTALL_FAILURE;
+        }
+    }
+
+LExit:
+    er = er == ERROR_SUCCESS ? (SUCCEEDED(hr) ? ERROR_SUCCESS : ERROR_INSTALL_FAILURE) : er;
+    return WcaFinalize(er);
+}
+
+UINT __stdcall UninstallModuleMsixPackagesCA(MSIHANDLE hInstall)
+{
+    using namespace winrt::Windows::Management::Deployment;
+
+    HRESULT hr = S_OK;
+    UINT er = ERROR_SUCCESS;
+    ModuleMsixActionData actionData;
+
+    hr = WcaInitialize(hInstall, "UninstallModuleMsixPackagesCA");
+    ExitOnFailure(hr, "Failed to initialize");
+
+    hr = ReadModuleMsixActionData(actionData);
+    ExitOnFailure(hr, "Failed to get CustomActionData property");
+
+    for (const auto& msixPath : FindModuleMsixPackages(actionData.installFolder))
+    {
+        try
+        {
+            const auto familyName = GetPackageFamilyNameFromMsix(msixPath);
+            if (familyName.empty())
+            {
+                Logger::error(L"Could not read the package family name of {}", msixPath);
+                er = ERROR_INSTALL_FAILURE;
+                continue;
+            }
+
+            Logger::info(L"Removing module MSIX {} - perMachine: {}", familyName, actionData.perMachine);
+
+            PackageManager packageManager;
+            if (actionData.perMachine)
+            {
+                try
+                {
+                    packageManager.DeprovisionPackageForAllUsersAsync(familyName).get();
+                }
+                catch (const winrt::hresult_error& ex)
+                {
+                    Logger::warn(L"Module MSIX deprovisioning failed: 0x{:08X}", static_cast<uint32_t>(ex.code()));
+                }
+            }
+
+            const auto removalOptions = actionData.perMachine ? RemovalOptions::RemoveForAllUsers : RemovalOptions::None;
+            for (const auto& package : packageManager.FindPackagesForUserWithPackageTypes({}, familyName, PackageTypes::Main))
+            {
+                auto result = packageManager.RemovePackageAsync(package.Id().FullName(), removalOptions).get();
+                if (result.IsRegistered())
+                {
+                    Logger::error(L"Module MSIX removal failed: 0x{:08X} - {}", static_cast<uint32_t>(result.ExtendedErrorCode()), result.ErrorText());
+                    er = ERROR_INSTALL_FAILURE;
+                }
+            }
+        }
+        catch (const winrt::hresult_error& ex)
+        {
+            Logger::error(L"Module MSIX removal exception for {}: 0x{:08X} - {}", msixPath, static_cast<uint32_t>(ex.code()), ex.message());
+            er = ERROR_INSTALL_FAILURE;
+        }
+        catch (const std::exception& ex)
+        {
+            Logger::error("Module MSIX removal exception: " + std::string(ex.what()));
+            er = ERROR_INSTALL_FAILURE;
+        }
+    }
+
+LExit:
+    er = er == ERROR_SUCCESS ? (SUCCEEDED(hr) ? ERROR_SUCCESS : ERROR_INSTALL_FAILURE) : er;
+    return WcaFinalize(er);
+}
+
 
 UINT __stdcall UnRegisterContextMenuPackagesCA(MSIHANDLE hInstall)
 {

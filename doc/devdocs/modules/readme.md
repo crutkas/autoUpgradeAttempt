@@ -36,6 +36,12 @@ This section contains documentation for individual PowerToys modules, including 
 | [Workspaces](workspaces.md) | Tool for saving and restoring window layouts for different projects |
 | [ZoomIt](zoomit.md) | Screen zoom and annotation tool |
 
+## Cross-module guides
+
+| Guide | Description |
+|-------|-------------|
+| [MSIX packaging](msix-packaging.md) | Ship a module as its own self-contained MSIX inside the installer |
+
 ## Adding New Module Documentation
 
 When adding documentation for a new module:

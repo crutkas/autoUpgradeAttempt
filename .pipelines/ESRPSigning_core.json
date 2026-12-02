@@ -291,6 +291,7 @@
             "WinUI3Apps\\Microsoft.CmdPal.Ext.PowerToys.dll",
             "WinUI3Apps\\Microsoft.CmdPal.Ext.PowerToys.exe",
             "*Microsoft.CmdPal.UI_*.msix",
+            "ModuleMsix\\*\\*.msix",
 
             "PowerToys.DSC.dll",
             "PowerToys.DSC.exe",

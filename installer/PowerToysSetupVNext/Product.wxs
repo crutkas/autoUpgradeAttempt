@@ -72,6 +72,7 @@
       <ComponentGroupRef Id="CliShimsComponentGroup" />
       <ComponentGroupRef Id="WorkspacesComponentGroup" />
       <ComponentGroupRef Id="CmdPalComponentGroup" />
+      <ComponentGroupRef Id="ModuleMsixComponentGroup" />
     </Feature>
 
     <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" Sequence="execute" />
@@ -116,6 +117,8 @@
       <Custom Action="SetUpgradeCommandNotFoundParam" Before="UpgradeCommandNotFound" />
       <Custom Action="SetApplyModulesRegistryChangeSetsParam" Before="ApplyModulesRegistryChangeSets" />
       <Custom Action="SetInstallPackageIdentityMSIXParam" Before="InstallPackageIdentityMSIX" />
+      <Custom Action="SetInstallModuleMsixPackagesParam" Before="InstallModuleMsixPackages" />
+      <Custom Action="SetUninstallModuleMsixPackagesParam" Before="UninstallModuleMsixPackages" />
 
       <?if $(var.PerUser) = "true" ?>
       <Custom Action="SetInstallDSCModuleParam" Before="InstallDSCModule" />
@@ -128,6 +131,7 @@
       <Custom Action="ApplyModulesRegistryChangeSets" After="InstallFiles" Condition="NOT Installed" />
       <Custom Action="InstallCmdPalPackage" After="InstallFiles" Condition="NOT Installed" />
       <Custom Action="InstallPackageIdentityMSIX" After="InstallFiles" Condition="NOT Installed AND WINDOWSBUILDNUMBER &gt;= 22000" />
+      <Custom Action="InstallModuleMsixPackages" After="InstallFiles" Condition="NOT Installed OR REINSTALL" />
       <Custom Action="override Wix4CloseApplications_$(sys.BUILDARCHSHORT)" Before="RemoveFiles" />
       <Custom Action="RemovePowerToysSchTasks" After="RemoveFiles" />
       <!-- TODO: Use to activate embedded MSIX -->
@@ -147,6 +151,7 @@
       <Custom Action="CleanNewPlusRuntimeRegistry" Before="RemoveFiles" Condition="Installed AND (REMOVE=&quot;ALL&quot;)" />
       <Custom Action="UnsetAdvancedPasteAPIKey" Before="RemoveFiles" Condition="Installed AND (NOT UPGRADINGPRODUCTCODE) AND (REMOVE=&quot;ALL&quot;)" />
       <Custom Action="UnRegisterCmdPalPackage" Before="RemoveFiles" Condition="Installed AND (NOT UPGRADINGPRODUCTCODE) AND (REMOVE=&quot;ALL&quot;)" />
+      <Custom Action="UninstallModuleMsixPackages" Before="RemoveFiles" Condition="Installed AND (NOT UPGRADINGPRODUCTCODE) AND (REMOVE=&quot;ALL&quot;)" />
       <Custom Action="UninstallCommandNotFound" Before="RemoveFiles" Condition="Installed AND (NOT UPGRADINGPRODUCTCODE) AND (REMOVE=&quot;ALL&quot;)" />
       <Custom Action="UpgradeCommandNotFound" After="InstallFiles" Condition="WIX_UPGRADE_DETECTED" />
       <Custom Action="UninstallPackageIdentityMSIX" Before="RemoveFiles" Condition="Installed AND (REMOVE=&quot;ALL&quot;)" />
@@ -257,6 +262,15 @@
 
     <CustomAction Id="InstallCmdPalPackage" Return="ignore" Impersonate="yes" Execute="deferred" DllEntry="InstallCmdPalPackageCA" BinaryRef="PTCustomActions" />
 
+    <!-- Modules that ship as their own MSIX (ModuleMsix.wxs). -->
+    <CustomAction Id="SetInstallModuleMsixPackagesParam" Property="InstallModuleMsixPackages" Value="[INSTALLFOLDER];[InstallScope]" />
+
+    <CustomAction Id="InstallModuleMsixPackages" Return="ignore" Impersonate="yes" Execute="deferred" DllEntry="InstallModuleMsixPackagesCA" BinaryRef="PTCustomActions" />
+
+    <CustomAction Id="SetUninstallModuleMsixPackagesParam" Property="UninstallModuleMsixPackages" Value="[INSTALLFOLDER];[InstallScope]" />
+
+    <CustomAction Id="UninstallModuleMsixPackages" Return="ignore" Impersonate="yes" Execute="deferred" DllEntry="UninstallModuleMsixPackagesCA" BinaryRef="PTCustomActions" />
+
     <CustomAction Id="SetBundleInstallLocation" Return="ignore" Impersonate="no" Execute="deferred" DllEntry="SetBundleInstallLocationCA" BinaryRef="PTCustomActions" />
 
     <CustomAction Id="RestoreBuiltInNewContextMenu" Return="ignore" Impersonate="yes" Execute="deferred" DllEntry="RestoreBuiltInNewContextMenuCA" BinaryRef="PTCustomActions" />
@@ -287,6 +301,7 @@
           </Directory>
           <Directory Id="ToolsFolder" Name="Tools" />
           <Directory Id="CliFolder" Name="bin" />
+          <Directory Id="ModuleMsixInstallFolder" Name="ModuleMsix" />
         </Directory>
       </StandardDirectory>
       <StandardDirectory Id="ProgramMenuFolder">

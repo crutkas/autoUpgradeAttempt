@@ -1,0 +1,59 @@
+<Project>
+  <!--
+    Ships a WinUI module as its own self-contained MSIX inside the PowerToys installer.
+    Opt in by setting PowerToysModuleMsixName and importing this file at the end of the module csproj.
+    See doc/devdocs/modules/msix-packaging.md.
+  -->
+  <PropertyGroup Condition="'$(PowerToysModuleMsixName)' != ''">
+    <WindowsPackageType>MSIX</WindowsPackageType>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <PowerToysModuleMsixDir>$(RepoRoot)$(Platform)\$(Configuration)\ModuleMsix\$(PowerToysModuleMsixName)\</PowerToysModuleMsixDir>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(PowerToysModuleMsixName)' != '' and ('$(CIBuild)' == 'true' or '$(GeneratePackageLocally)' == 'true')">
+    <GenerateAppxPackageOnBuild>true</GenerateAppxPackageOnBuild>
+    <AppxBundle>Never</AppxBundle>
+    <AppxPackageName>$(PowerToysModuleMsixName)</AppxPackageName>
+    <AppxPackageTestDir>$(PowerToysModuleMsixDir)</AppxPackageTestDir>
+    <AppxSymbolPackageEnabled>false</AppxSymbolPackageEnabled>
+  </PropertyGroup>
+
+  <!-- Enables the single-project MSIX tooling in Visual Studio (Deploy / Package and Publish). -->
+  <ItemGroup Condition="'$(PowerToysModuleMsixName)' != '' and '$(DisableMsixProjectCapabilityAddedByProject)' != 'true'">
+    <ProjectCapability Include="Msix" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(PowerToysModuleMsixName)' != '' and '$(DisableHasPackageAndPublishMenuAddedByProject)' != 'true'">
+    <HasPackageAndPublishMenu>true</HasPackageAndPublishMenu>
+  </PropertyGroup>
+
+  <!--
+    Stamps the PowerToys version into Identity/@Version so the installer can upgrade the package
+    in place. The checked-in manifest is left untouched; a stamped copy replaces @(AppxManifest).
+  -->
+  <Target Name="PowerToysStampModuleMsixVersion"
+          BeforeTargets="_ValidatePresenceOfAppxManifestItems"
+          Condition="'$(PowerToysModuleMsixName)' != '' and '@(AppxManifest)' != ''">
+    <PropertyGroup>
+      <_PowerToysModuleMsixVersion>$(Version)</_PowerToysModuleMsixVersion>
+      <_PowerToysModuleMsixVersion Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_PowerToysModuleMsixVersion)', '^\d+\.\d+\.\d+$'))">$(_PowerToysModuleMsixVersion).0</_PowerToysModuleMsixVersion>
+      <_PowerToysModuleMsixManifest>$(IntermediateOutputPath)ModuleMsix\Package.appxmanifest</_PowerToysModuleMsixManifest>
+    </PropertyGroup>
+
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(_PowerToysModuleMsixVersion)', '^\d+\.\d+\.\d+\.\d+$'))"
+           Text="Module MSIX version '$(_PowerToysModuleMsixVersion)' must have four numeric parts." />
+
+    <Copy SourceFiles="@(AppxManifest)" DestinationFiles="$(_PowerToysModuleMsixManifest)" SkipUnchangedFiles="false" />
+    <XmlPoke XmlInputPath="$(_PowerToysModuleMsixManifest)"
+             Query="/x:Package/x:Identity/@Version"
+             Value="$(_PowerToysModuleMsixVersion)"
+             Namespaces="&lt;Namespace Prefix='x' Uri='http://schemas.microsoft.com/appx/manifest/foundation/windows10' /&gt;" />
+
+    <ItemGroup>
+      <AppxManifest Remove="@(AppxManifest)" />
+      <AppxManifest Include="$(_PowerToysModuleMsixManifest)" />
+    </ItemGroup>
+  </Target>
+</Project>

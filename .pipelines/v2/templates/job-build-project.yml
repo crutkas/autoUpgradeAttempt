@@ -639,6 +639,41 @@ jobs:
         Remove-Item -Force -Recurse "$(JobOutputDirectory)/_appx" -ErrorAction:Ignore
       displayName: Re-pack the new CmdPal package after signing
 
+    - pwsh: |-
+        $packages = @(Get-ChildItem "$(Build.SourcesDirectory)/$(BuildPlatform)/$(BuildConfiguration)/ModuleMsix/*/*.msix" -File -ErrorAction Ignore)
+        Write-Host "Found $($packages.Count) module MSIX package(s)"
+        foreach ($pkg in $packages) {
+            Write-Host "  - $($pkg.FullName)"
+            & "$(MakeAppxPath)" unpack /p $pkg.FullName /d "$(JobOutputDirectory)/ModuleMsixContents/$($pkg.BaseName)"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
+        Write-Host "##vso[task.setvariable variable=ModuleMsixCount]$($packages.Count)"
+      displayName: Unpack module MSIX packages for signing
+
+    - template: steps-esrp-signing.yml
+      parameters:
+        displayName: Sign module MSIX content
+        signingIdentity: ${{ parameters.signingIdentity }}
+        condition: and(succeeded(), gt(variables['ModuleMsixCount'], 0))
+        inputs:
+          FolderPath: '$(JobOutputDirectory)/ModuleMsixContents'
+          signType: batchSigning
+          batchSignPolicyFile: '$(build.sourcesdirectory)\.pipelines\ESRPSigning_cmdpal_msix_content.json'
+          ciPolicyFile: '$(build.sourcesdirectory)\.pipelines\CIPolicy.xml'
+
+    - pwsh: |-
+        $failures = @(Get-ChildItem "$(JobOutputDirectory)/ModuleMsixContents" -Recurse -File -Include *.dll, *.exe |
+            Where-Object { (Get-AuthenticodeSignature -LiteralPath $_.FullName).Status -ne 'Valid' })
+        $failures | ForEach-Object { Write-Host "Invalid signature: $($_.FullName)" }
+        if ($failures.Count -gt 0) { exit 1 }
+        foreach ($pkg in Get-ChildItem "$(Build.SourcesDirectory)/$(BuildPlatform)/$(BuildConfiguration)/ModuleMsix/*/*.msix" -File) {
+            & "$(MakeAppxPath)" pack /h SHA256 /o /p $pkg.FullName /d "$(JobOutputDirectory)/ModuleMsixContents/$($pkg.BaseName)"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
+        Remove-Item -Force -Recurse "$(JobOutputDirectory)/ModuleMsixContents" -ErrorAction:Ignore
+      displayName: Verify and re-pack module MSIX packages
+      condition: and(succeeded(), gt(variables['ModuleMsixCount'], 0))
+
     - pwsh: |
         $testsPath = "$(Build.SourcesDirectory)/$(BuildPlatform)/$(BuildConfiguration)/tests"
         if (Test-Path $testsPath) {

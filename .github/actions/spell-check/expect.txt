@@ -399,6 +399,9 @@ DEMOTYPE
 DENORMAL
 depersist
 deprioritized
+deprovision
+deprovisioning
+deprovisions
 DESELECTOTHERS
 DESIGNINFO
 DESKTOPABSOLUTEEDITING
