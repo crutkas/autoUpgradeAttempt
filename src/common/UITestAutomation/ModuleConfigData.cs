@@ -58,11 +58,12 @@ public enum PowerToysModule
 /// PowerToys or a dev / CI-artifact build without any environment configuration.
 /// Command Palette falls back to its registered Microsoft.CommandPalette package when the installed
 /// loose executable is absent; a missing package executable throws <see cref="FileNotFoundException"/>.
+/// Modules that ship as their own MSIX, like Hosts, fall back to their execution alias, which is how the runner launches them.
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("StyleCop.CSharp.DocumentationRules", "SA1649:File name should match first type name", Justification = "ModuleConfigData.cs keeps the legacy UITestAutomation file name for parity; it holds the PowerToysModule enum and its path resolver together.")]
 internal static class ModulePaths
 {
-    private sealed record ModuleMeta(string ExeName, string? SubDir, string ProcessName, string WindowTitle);
+    private sealed record ModuleMeta(string ExeName, string? SubDir, string ProcessName, string WindowTitle, string? ExecutionAlias = null);
 
     private static readonly IReadOnlyDictionary<PowerToysModule, ModuleMeta> Meta =
         new Dictionary<PowerToysModule, ModuleMeta>
@@ -71,7 +72,7 @@ internal static class ModulePaths
             [PowerToysModule.Runner] = new("PowerToys.exe", null, "PowerToys", "PowerToys"),
             [PowerToysModule.ColorPicker] = new("PowerToys.ColorPickerUI.exe", "WinUI3Apps", "PowerToys.ColorPickerUI", "PowerToys.ColorPickerUI"),
             [PowerToysModule.FancyZonesEditor] = new("PowerToys.FancyZonesEditor.exe", null, "PowerToys.FancyZonesEditor", "FancyZones Editor"),
-            [PowerToysModule.Hosts] = new("PowerToys.Hosts.exe", "WinUI3Apps", "PowerToys.Hosts", "Hosts File Editor"),
+            [PowerToysModule.Hosts] = new("PowerToys.Hosts.exe", "WinUI3Apps\\Hosts", "PowerToys.Hosts", "Hosts File Editor", "PowerToys.Hosts.exe"),
             [PowerToysModule.Workspaces] = new("PowerToys.WorkspacesEditor.exe", "WinUI3Apps", "PowerToys.WorkspacesEditor", "Workspaces Editor"),
             [PowerToysModule.PowerRename] = new("PowerToys.PowerRename.exe", "WinUI3Apps", "PowerToys.PowerRename", "PowerRename"),
             [PowerToysModule.CommandPalette] = new("Microsoft.CmdPal.UI.exe", "WinUI3Apps\\CmdPal", "Microsoft.CmdPal.UI", "Command Palette"),
@@ -120,9 +121,23 @@ internal static class ModulePaths
     internal static string ResolveInstalledExecutablePath(
         PowerToysModule module,
         string installedPath,
-        Func<string?> findPackagedCommandPaletteExecutable)
+        Func<string?> findPackagedCommandPaletteExecutable,
+        string? executionAliasDirectory = null)
     {
-        if (module != PowerToysModule.CommandPalette || File.Exists(installedPath))
+        if (File.Exists(installedPath))
+        {
+            return installedPath;
+        }
+
+        if (Meta[module].ExecutionAlias is { } alias)
+        {
+            var aliasPath = Path.Combine(
+                executionAliasDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps"),
+                alias);
+            return File.Exists(aliasPath) ? aliasPath : installedPath;
+        }
+
+        if (module != PowerToysModule.CommandPalette)
         {
             return installedPath;
         }

@@ -20,6 +20,19 @@
       </Component>
     </DirectoryRef>
 
+    <DirectoryRef Id="ModuleMsixInstallFolder">
+      <Directory Id="ModuleMsixHostsFolder" Name="Hosts" />
+    </DirectoryRef>
+    <DirectoryRef Id="ModuleMsixHostsFolder">
+      <Component Id="ModuleMsix_Hosts" Guid="D252DB91-D5D2-481D-AACD-0D85C1B86C21">
+        <RegistryKey Root="$(var.RegistryScope)" Key="Software\Classes\powertoys\components">
+          <RegistryValue Type="string" Name="ModuleMsix_Hosts" Value="" KeyPath="yes" />
+        </RegistryKey>
+        <File Id="ModuleMsix_Hosts.msix" Source="$(var.BinDir)ModuleMsix\Hosts\Hosts.msix" />
+        <RemoveFolder Id="RemoveModuleMsixHostsFolder" On="uninstall" />
+      </Component>
+    </DirectoryRef>
+
     <ComponentGroup Id="ModuleMsixComponentGroup">
       <Component Id="RemoveModuleMsixFolder" Guid="5C0B5E5A-7A8E-4D3B-9C61-2F4E8B1D7A30" Directory="ModuleMsixInstallFolder">
         <RegistryKey Root="$(var.RegistryScope)" Key="Software\Classes\powertoys\components">
@@ -28,6 +41,7 @@
         <RemoveFolder Id="RemoveModuleMsixInstallFolder" Directory="ModuleMsixInstallFolder" On="uninstall" />
       </Component>
       <ComponentRef Id="ModuleMsix_EnvironmentVariables" />
+      <ComponentRef Id="ModuleMsix_Hosts" />
     </ComponentGroup>
   </Fragment>
 </Wix>

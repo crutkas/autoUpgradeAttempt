@@ -68,6 +68,27 @@ public sealed class ModulePathsTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void MissingInstalledHostsUsesExecutionAlias(bool aliasExists)
+    {
+        WithExecutablePaths((loose, packaged) =>
+        {
+            var aliasDirectory = Path.GetDirectoryName(packaged)!;
+            var alias = Path.Combine(aliasDirectory, "PowerToys.Hosts.exe");
+            if (aliasExists)
+            {
+                File.WriteAllText(alias, "fixture");
+            }
+
+            Assert.AreEqual(
+                aliasExists ? alias : loose,
+                ModulePaths.ResolveInstalledExecutablePath(
+                    PowerToysModule.Hosts, loose, () => throw new AssertFailedException("Unexpected package query."), aliasDirectory));
+        });
+    }
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public void MissingRegisteredExecutableFailsExplicitly(bool hasRegisteredPath)

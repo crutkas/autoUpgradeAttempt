@@ -458,9 +458,6 @@ function Test-CoreFiles {
         'PowerToys.ColorPickerUI.exe',
 
         'PowerToys.HostsModuleInterface.dll',
-        'PowerToys.HostsUILib.dll',
-        'PowerToys.Hosts.dll',
-        'PowerToys.Hosts.exe',
         'PowerToys.FileLocksmithLib.Interop.dll',
         'PowerToys.FileLocksmithExt.dll',
         'PowerToys.FileLocksmithUI.exe',

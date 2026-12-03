@@ -23,6 +23,7 @@ Command Palette predates this and keeps its own flow (`CmdPal.wxs`, `InstallCmdP
    - `Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"`
    - `rescap:Capability Name="runFullTrust"`
    - Any version works; the build stamps the PowerToys version into `Identity/@Version`.
+   - The standard logo set. If the project has none, generate it from the module's `.ico`.
    - An execution alias, which the runner launches (step 5). `runas` on the alias elevates the package; no `allowElevation` capability is needed. Dev Config elevates its packaged helper the same way.
 
      ```xml

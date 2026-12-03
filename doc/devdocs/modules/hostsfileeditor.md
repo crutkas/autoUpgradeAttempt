@@ -89,6 +89,16 @@ The module is loaded by the PowerToys runner from:
 - **Elevation**: writing the hosts file needs admin. When not elevated, saves fail with the existing error message.
 - **Fixed**: the hosts file path, the `_PowerToysBackup_` backup suffix and the `PowerToys.HostsUILib.pri` resources, so backups stay compatible with PowerToys.
 
+## Packaging
+
+The app ships as its own self-contained MSIX, `Microsoft.PowerToys.Hosts`, which the PowerToys installer installs and removes. See [Module MSIX packaging](msix-packaging.md).
+
+- **Output**: the app builds into `<Platform>\<Config>\WinUI3Apps\Hosts\` and packs to `ModuleMsix\Hosts\Hosts.msix`. The module interface DLL stays in `WinUI3Apps`.
+- **Launch**: the runner calls the shared `module_msix::launch` with the execution alias `PowerToys.Hosts.exe`. With **Open as administrator** on (the default), it uses `runas`, so UAC prompts unless the runner is already elevated. Settings' launch button signals the runner, so it takes the same path.
+- **Alias off**: the runner logs a warning and activates the package by AUMID. The app then runs unelevated, so it's read-only.
+- **Real files**: the hosts file and its backups (`hosts_PowerToysBackup_*` in `etc` by default) are outside AppData, so they're never virtualized. `desktop6` turns off AppData and registry write virtualization, so settings and logs stay in `%LOCALAPPDATA%\Microsoft\PowerToys\Hosts`.
+- **Resources**: the app uses the default `resources.pri`. `HostsUILib` still loads `PowerToys.HostsUILib.pri` from the package root.
+
 ## Call Flow
 
 1. **Enable app**: runner/main.cpp → settings.ui/settings.ui.library
